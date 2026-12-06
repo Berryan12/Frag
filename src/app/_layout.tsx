@@ -1,62 +1,54 @@
 import React, { useEffect } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
-import { Stack, useRouter, useSegments } from 'expo-router';
-import { AuthProvider, useAuth } from '../contexts/AuthContext';
+import { ActivityIndicator, View } from 'react-native';
+import { Slot, useRouter, useSegments } from 'expo-router';
+import { AuthProvider, useAuth } from '../context/AuthContext';
 import { COLORS } from '../constants/styles';
 
-function AppNavigator() {
+function NavigationGuard() {
   const { user, isLoading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
-  const firstSegment = segments[0];
 
   useEffect(() => {
+    // 1. Tahan proses redirect selama aplikasi masih membaca token dari SecureStore
     if (isLoading) return;
 
-    const inAuthGroup = firstSegment === '(auth)';
-    const inAppGroup = firstSegment === '(app)';
+    // 2. Cek apakah posisi pengguna saat ini berada di grup folder (auth)
+    const inAuthGroup = segments[0] === '(auth)';
 
     if (!user && !inAuthGroup) {
-      router.replace('/(auth)/login' as never);
-    } else if (user && !inAppGroup) {
-      router.replace('/(app)' as never);
+      // Belum login tapi mencoba masuk ke area (app)
+      router.replace('/(auth)/login');
+    } else if (user && inAuthGroup) {
+      // Sudah login tapi masih berada di halaman login
+      router.replace('/(app)');
     }
-  }, [user, isLoading, firstSegment, router]);
+  }, [user, isLoading, segments]);
 
-  return (
-    <View style={{ flex: 1, backgroundColor: COLORS.background }}>
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(auth)" />
-        <Stack.Screen name="(app)" />
-      </Stack>
+  // 3. Tampilkan indikator loading untuk mencegah layar berkedip (flicker)
+  if (isLoading) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: COLORS.background,
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}
+      >
+        <ActivityIndicator size="large" color={COLORS.red} />
+      </View>
+    );
+  }
 
-      {isLoading && (
-        <View
-          style={{
-            position: 'absolute',
-            top: 0,
-            right: 0,
-            bottom: 0,
-            left: 0,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: COLORS.background,
-          }}
-        >
-          <ActivityIndicator size="large" color={COLORS.red} />
-          <Text style={{ color: COLORS.muted, marginTop: 12 }}>
-            Checking saved session...
-          </Text>
-        </View>
-      )}
-    </View>
-  );
+  // 4. Render halaman aktif setelah lolos pengecekan
+  return <Slot />;
 }
 
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <AppNavigator />
+      <NavigationGuard />
     </AuthProvider>
   );
 }

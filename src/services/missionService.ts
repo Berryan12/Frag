@@ -1,17 +1,8 @@
 import { supabase } from '../lib/supabase';
 import type { Mission, MissionStatus } from '../types/mission';
 
-function requireSupabase() {
-  if (!supabase) {
-    throw new Error('Supabase is not configured. Add the URL and anon key to .env.');
-  }
-
-  return supabase;
-}
-
 export async function getMissions(userId: string): Promise<Mission[]> {
-  const client = requireSupabase();
-  const { data, error } = await client
+  const { data, error } = await supabase
     .from('missions')
     .select('*')
     .eq('user_id', userId)
@@ -26,8 +17,7 @@ export async function createMission(
   title: string,
   rewardPoints: number
 ): Promise<Mission> {
-  const client = requireSupabase();
-  const { data, error } = await client
+  const { data, error } = await supabase
     .from('missions')
     .insert({
       user_id: userId,
@@ -47,8 +37,7 @@ export async function updateMissionStatus(
   missionId: string,
   status: MissionStatus
 ): Promise<Mission> {
-  const client = requireSupabase();
-  const { data, error } = await client
+  const { data, error } = await supabase
     .from('missions')
     .update({ status })
     .eq('id', missionId)
@@ -64,8 +53,7 @@ export async function deleteMission(
   userId: string,
   missionId: string
 ): Promise<void> {
-  const client = requireSupabase();
-  const { error } = await client
+  const { error } = await supabase
     .from('missions')
     .delete()
     .eq('id', missionId)

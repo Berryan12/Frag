@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
-  RefreshControl,
   SafeAreaView,
   ScrollView,
   Text,
@@ -11,18 +11,25 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { COLORS, styles } from '../../constants/styles';
-import SecureVaultDemo from '../../components/SecureVaultDemo';
-import { useAuth } from '../../contexts/AuthContext';
-import { getAgentObjects } from '../../services/agentService';
+import { useAuth } from '../../context/AuthContext';
+import { fetchValorantAgents } from '../../services/agentService';
+import {
+  copyTacticalText,
+  getDevicePowerStatus,
+  getReconLocation,
+  pickIntelDocument,
+  triggerTactileFeedback,
+} from '../../services/deviceService';
 import {
   createMission,
   deleteMission,
   getMissions,
   updateMissionStatus,
 } from '../../services/missionService';
-import type { Agent, Player, Role } from '../../types/agent';
-import type { Mission, MissionStatus } from '../../types/mission';
+import type { Agent, Player, RoleName } from '../../types/agent';
+import type { Mission } from '../../types/mission';
 
 const player: Player = {
   name: 'Koyok',
@@ -32,431 +39,272 @@ const player: Player = {
   headshot: 24.7,
 };
 
-const recentMatches: string[] = ['W', 'W', 'L', 'W', 'L'];
-
-function getRecommendedRole(currentPlayer: Player): Role {
-  if (currentPlayer.kd >= 1.3 && currentPlayer.headshot >= 20) {
-    return 'Duelist';
-  } else if (currentPlayer.winRate >= 52) {
-    return 'Sentinel';
-  }
-
+function getRecommendedRole(currentPlayer: Player): RoleName {
+  if (currentPlayer.kd >= 1.3 && currentPlayer.headshot >= 20) return 'Duelist';
+  if (currentPlayer.winRate >= 52) return 'Sentinel';
   return 'Controller';
-}
-
-function getRoleMessage(role: Role): string {
-  if (role === 'Duelist') {
-    return 'Your stats fit an aggressive entry playstyle.';
-  } else if (role === 'Sentinel') {
-    return 'Your stats fit a defensive and consistent playstyle.';
-  } else if (role === 'Initiator') {
-    return 'Your stats fit a team-support and information playstyle.';
-  }
-
-  return 'Your stats fit a supportive and map-control playstyle.';
-}
-
-function getMatchSummary(results: string[]): string {
-  let wins = 0;
-
-  for (const result of results) {
-    if (result === 'W') {
-      wins++;
-    }
-  }
-
-  return `${wins} wins from ${results.length} recent matches`;
-}
-
-function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 }
 
 export default function Index() {
   const { user, signOut } = useAuth();
+  const router = useRouter();
+
+  // State Modul 3: Valorant API
   const [search, setSearch] = useState<string>('');
-  const [selectedAgent, setSelectedAgent] = useState<string>('');
   const [agents, setAgents] = useState<Agent[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string>('');
 
+  // State Modul 5: Device Hardware & Sensors
+  const [coordsText, setCoordsText] = useState<string>('Belum dipindai');
+  const [docName, setDocName] = useState<string>('Belum ada dokumen intel');
+  const [batteryText, setBatteryText] = useState<string>('Belum dicek');
+  const [deviceLoading, setDeviceLoading] = useState<boolean>(false);
+
+  // State Modul 5: Missions CRUD (Supabase)
   const [missions, setMissions] = useState<Mission[]>([]);
   const [missionTitle, setMissionTitle] = useState<string>('');
-  const [missionReward, setMissionReward] = useState<string>('150');
-  const [missionLoading, setMissionLoading] = useState<boolean>(true);
-  const [missionBusy, setMissionBusy] = useState<boolean>(false);
-  const [busyMissionId, setBusyMissionId] = useState<string>('');
-  const [missionError, setMissionError] = useState<string>('');
-  const [refreshing, setRefreshing] = useState<boolean>(false);
-  const [accountMessage, setAccountMessage] = useState<string>('');
+  const [missionLoading, setMissionLoading] = useState<boolean>(false);
 
-  const recommendedRole: Role = getRecommendedRole(player);
-  const callsign =
-    typeof user?.user_metadata?.callsign === 'string'
-      ? user.user_metadata.callsign
-      : user?.email ?? 'FRAG Player';
+  const recommendedRole = getRecommendedRole(player);
 
-  async function loadAgents(): Promise<void> {
-    setIsLoading(true);
-    setErrorMessage('');
+  useEffect(() => {
+    fetchValorantAgents()
+      .then((data) => {
+        setAgents(data);
+        setIsLoading(false);
+      })
+      .catch((err) => {
+        setErrorMessage(err.message ?? 'Gagal memuat data agen.');
+        setIsLoading(false);
+      });
+  }, []);
 
-    try {
-      const fetchedAgents = await getAgentObjects(recommendedRole);
-      setAgents(fetchedAgents);
-
-      if (fetchedAgents.length > 0) {
-        setSelectedAgent((current) => current || fetchedAgents[0].id);
-      }
-    } catch (error) {
-      setErrorMessage(getErrorMessage(error));
-    } finally {
-      setIsLoading(false);
+  useEffect(() => {
+    if (user?.id) {
+      loadMissions();
     }
-  }
+  }, [user]);
 
-  async function loadMissions(): Promise<void> {
-    if (!user) return;
-
+  async function loadMissions() {
+    if (!user?.id) return;
     setMissionLoading(true);
-    setMissionError('');
-
     try {
       const data = await getMissions(user.id);
       setMissions(data);
-    } catch (error) {
-      setMissionError(getErrorMessage(error));
+    } catch (err: any) {
+      Alert.alert('Mission Error', err.message ?? 'Gagal memuat misi.');
     } finally {
       setMissionLoading(false);
     }
   }
 
-  useEffect(() => {
-    void loadAgents();
-  }, []);
-
-  useEffect(() => {
-    if (user?.id) {
-      void loadMissions();
-    }
-  }, [user?.id]);
-
-  async function refreshAll(): Promise<void> {
-    setRefreshing(true);
+  async function handleAddMission() {
+    if (!user?.id || !missionTitle.trim()) return;
     try {
-      await Promise.all([loadAgents(), loadMissions()]);
-    } finally {
-      setRefreshing(false);
+      await triggerTactileFeedback();
+      const created = await createMission(user.id, missionTitle.trim(), 150);
+      setMissions((prev) => [created, ...prev]);
+      setMissionTitle('');
+    } catch (err: any) {
+      Alert.alert('Gagal Tambah Misi', err.message);
     }
   }
 
-  async function handleAddMission(): Promise<void> {
-    if (!user || missionBusy) return;
-
-    const cleanTitle = missionTitle.trim();
-    if (!cleanTitle) {
-      setMissionError('Enter a mission title first.');
-      return;
-    }
-
-    const parsedReward = Number(missionReward);
-    const rewardPoints =
-      Number.isFinite(parsedReward) && parsedReward >= 0
-        ? Math.floor(parsedReward)
-        : 150;
-
-    const temporaryMission: Mission = {
-      id: `temp-${Date.now()}`,
-      user_id: user.id,
-      title: cleanTitle,
-      reward_points: rewardPoints,
-      status: 'pending',
-      created_at: new Date().toISOString(),
-    };
-
-    setMissionError('');
-    setMissionBusy(true);
-    setMissions((current) => [temporaryMission, ...current]);
-    setMissionTitle('');
-    setMissionReward('150');
-
+  async function handleToggleMission(mission: Mission) {
+    if (!user?.id) return;
     try {
-      const savedMission = await createMission(user.id, cleanTitle, rewardPoints);
-      setMissions((current) =>
-        current.map((mission) =>
-          mission.id === temporaryMission.id ? savedMission : mission
-        )
-      );
-    } catch (error) {
-      setMissions((current) =>
-        current.filter((mission) => mission.id !== temporaryMission.id)
-      );
-      setMissionError(getErrorMessage(error));
-    } finally {
-      setMissionBusy(false);
+      await triggerTactileFeedback();
+      const nextStatus = mission.status === 'pending' ? 'completed' : 'pending';
+      const updated = await updateMissionStatus(user.id, mission.id, nextStatus);
+      setMissions((prev) => prev.map((m) => (m.id === mission.id ? updated : m)));
+    } catch (err: any) {
+      Alert.alert('Gagal Update Misi', err.message);
     }
   }
 
-  async function handleToggleMission(mission: Mission): Promise<void> {
-    if (!user || busyMissionId) return;
-
-    const nextStatus: MissionStatus =
-      mission.status === 'completed' ? 'pending' : 'completed';
-    const previousMissions = missions;
-
-    setBusyMissionId(mission.id);
-    setMissionError('');
-    setMissions((current) =>
-      current.map((item) =>
-        item.id === mission.id ? { ...item, status: nextStatus } : item
-      )
-    );
-
+  async function handleDeleteMission(missionId: string) {
+    if (!user?.id) return;
     try {
-      const updatedMission = await updateMissionStatus(
-        user.id,
-        mission.id,
-        nextStatus
-      );
-      setMissions((current) =>
-        current.map((item) => (item.id === mission.id ? updatedMission : item))
-      );
-    } catch (error) {
-      setMissions(previousMissions);
-      setMissionError(getErrorMessage(error));
-    } finally {
-      setBusyMissionId('');
-    }
-  }
-
-  async function handleDeleteMission(missionId: string): Promise<void> {
-    if (!user || busyMissionId) return;
-
-    const previousMissions = missions;
-    setBusyMissionId(missionId);
-    setMissionError('');
-    setMissions((current) => current.filter((item) => item.id !== missionId));
-
-    try {
+      await triggerTactileFeedback();
       await deleteMission(user.id, missionId);
-    } catch (error) {
-      setMissions(previousMissions);
-      setMissionError(getErrorMessage(error));
-    } finally {
-      setBusyMissionId('');
+      setMissions((prev) => prev.filter((m) => m.id !== missionId));
+    } catch (err: any) {
+      Alert.alert('Gagal Hapus Misi', err.message);
     }
   }
 
-  async function handleSignOut(): Promise<void> {
-    setAccountMessage('');
-
+  async function handleScanLocation() {
+    setDeviceLoading(true);
     try {
-      await signOut();
-    } catch (error) {
-      setAccountMessage(getErrorMessage(error));
+      const loc = await getReconLocation();
+      const formatted = `${loc.coords.latitude.toFixed(5)}, ${loc.coords.longitude.toFixed(5)}`;
+      setCoordsText(formatted);
+    } catch (err: any) {
+      Alert.alert('GPS Error', err.message);
+    } finally {
+      setDeviceLoading(false);
     }
   }
 
-  const filteredAgents = agents.filter((agent) => {
-    const searchText = search.trim().toLowerCase();
+  async function handlePickDocument() {
+    try {
+      const file = await pickIntelDocument();
+      if (file) {
+        setDocName(file.name);
+      }
+    } catch (err: any) {
+      Alert.alert('Document Picker Error', err.message);
+    }
+  }
 
-    return (
-      agent.name.toLowerCase().includes(searchText) ||
-      agent.role.toLowerCase().includes(searchText)
-    );
-  });
+  async function handleCheckBattery() {
+    try {
+      await triggerTactileFeedback();
+      const status = await getDevicePowerStatus();
+      const pct = status.percentage !== null ? `${status.percentage}%` : 'N/A';
+      setBatteryText(`${pct} · ${status.stateLabel}${status.lowPower ? ' (Low Power)' : ''}`);
+    } catch (err: any) {
+      Alert.alert('Battery Error', err.message);
+    }
+  }
 
-  const matchSummary = getMatchSummary(recentMatches);
+  async function handleCopyCoords() {
+    await copyTacticalText(`HQ Recon Coords: ${coordsText} | Intel: ${docName}`);
+    Alert.alert('Copied', 'Data recon disalin ke clipboard perangkat.');
+  }
+
+  const filteredAgents = agents.filter(
+    (agent) =>
+      agent.name.toLowerCase().includes(search.trim().toLowerCase()) ||
+      agent.role.toLowerCase().includes(search.trim().toLowerCase())
+  );
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void refreshAll()}
-            tintColor={COLORS.red}
-            colors={[COLORS.red]}
-          />
-        }
-      >
-        <View style={styles.sectionHeading}>
-          <View style={styles.header}>
-            <View style={styles.logo}>
-              <Ionicons name="stats-chart" size={30} color={COLORS.red} />
-            </View>
-            <View style={styles.headerText}>
-              <Text style={styles.brand}>FRAG</Text>
-              <Text style={styles.subtitle}>Player Stats & Agent Finder</Text>
-            </View>
-          </View>
-          <Pressable style={styles.signOutButton} onPress={() => void handleSignOut()}>
-            <Ionicons name="log-out-outline" size={16} color={COLORS.text} />
-            <Text style={styles.signOutText}>Sign Out</Text>
+      <ScrollView contentContainerStyle={styles.content}>
+        {/* Bar Identitas & Sign Out (Modul 4) */}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <Text style={styles.mutedText}>
+            Agent: {user?.user_metadata?.callsign ?? user?.email}
+          </Text>
+          <Pressable onPress={signOut} style={{ paddingVertical: 4, paddingHorizontal: 10, borderRadius: 6, backgroundColor: COLORS.redDark }}>
+            <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 12 }}>Sign Out</Text>
           </Pressable>
         </View>
 
-        <View style={styles.userBadge}>
-          <Ionicons name="person-circle-outline" size={17} color={COLORS.red} />
-          <Text style={styles.userBadgeText}>Signed in as {callsign}</Text>
-        </View>
-        {accountMessage !== '' && <Text style={styles.formError}>{accountMessage}</Text>}
-
-        <View style={styles.card}>
-          <View style={styles.sectionHeading}>
-            <Text style={styles.sectionTitle}>PLAYER SNAPSHOT</Text>
-            <Text style={styles.demoTag}>DEMO DATA</Text>
+        {/* Header FRAG */}
+        <View style={styles.header}>
+          <View style={styles.logo}>
+            <Ionicons name="stats-chart" size={30} color={COLORS.red} />
           </View>
-
-          <View style={styles.playerRow}>
-            <Ionicons
-              name="person-circle-outline"
-              size={54}
-              color={COLORS.red}
-            />
-            <View style={styles.playerInfo}>
-              <Text style={styles.playerName}>{player.name}</Text>
-              <Text style={styles.mutedText}>{player.rank}</Text>
-            </View>
+          <View style={styles.headerText}>
+            <Text style={styles.brand}>FRAG</Text>
+            <Text style={styles.subtitle}>Tactical Tracker & Field Recon</Text>
           </View>
-
-          <View style={styles.statsRow}>
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>{player.kd}</Text>
-              <Text style={styles.statLabel}>K/D</Text>
-            </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>{player.winRate}%</Text>
-              <Text style={styles.statLabel}>Win Rate</Text>
-            </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>{player.headshot}%</Text>
-              <Text style={styles.statLabel}>Headshot</Text>
-            </View>
-          </View>
-          <Text style={styles.apiNote}>
-            These player statistics are sample values for the prototype.
-          </Text>
         </View>
 
+        {/* MODUL 5: Device Hardware & Sensors */}
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>RECOMMENDED ROLE</Text>
-          <View style={styles.roleRow}>
-            <Ionicons name="flash-outline" size={30} color={COLORS.red} />
-            <View style={styles.roleText}>
-              <Text style={styles.roleName}>{recommendedRole}</Text>
-              <Text style={styles.mutedText}>
-                {getRoleMessage(recommendedRole)}
+          <Text style={styles.sectionTitle}>TACTICAL DEVICE RECON (MODUL 5)</Text>
+          <Text style={styles.mutedText}>GPS Coords: {coordsText}</Text>
+          <Text style={styles.mutedText}>Intel File: {docName}</Text>
+          <Text style={[styles.mutedText, { marginBottom: 10 }]}>Power Status: {batteryText}</Text>
+
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Pressable
+              onPress={handleScanLocation}
+              disabled={deviceLoading}
+              style={{ backgroundColor: COLORS.red, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8 }}
+            >
+              <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 12 }}>
+                {deviceLoading ? 'Scanning...' : 'Scan GPS'}
               </Text>
-            </View>
+            </Pressable>
+
+            <Pressable
+              onPress={handlePickDocument}
+              style={{ backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8 }}
+            >
+              <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 12 }}>Pick Intel Doc</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={handleCheckBattery}
+              style={{ backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8 }}
+            >
+              <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 12 }}>Check Battery</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={handleCopyCoords}
+              style={{ backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8 }}
+            >
+              <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 12 }}>Copy Recon</Text>
+            </Pressable>
           </View>
         </View>
 
+        {/* MODUL 5: Cloud Missions CRUD */}
         <View style={styles.card}>
-          <View style={styles.sectionHeading}>
-            <View>
-              <Text style={styles.sectionTitle}>MISSION BOARD</Text>
-              <Text style={styles.apiNote}>Private missions for your account</Text>
-            </View>
-            <Text style={styles.demoTag}>{missions.length} TOTAL</Text>
-          </View>
-
-          <View style={styles.missionFormRow}>
+          <Text style={styles.sectionTitle}>AGENT MISSIONS (SUPABASE CRUD)</Text>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, marginBottom: 10 }}>
             <TextInput
               value={missionTitle}
               onChangeText={setMissionTitle}
-              placeholder="Mission objective"
+              placeholder="Tambah misi baru (misal: Win 2 Ranked)..."
               placeholderTextColor={COLORS.muted}
-              style={styles.missionInput}
-              editable={!missionBusy}
-              maxLength={120}
-            />
-            <TextInput
-              value={missionReward}
-              onChangeText={setMissionReward}
-              placeholder="Points"
-              placeholderTextColor={COLORS.muted}
-              style={styles.missionRewardInput}
-              keyboardType="number-pad"
-              editable={!missionBusy}
+              style={[styles.input, { flex: 1, marginBottom: 0 }]}
             />
             <Pressable
-              style={[styles.missionAddButton, missionBusy && styles.disabledButton]}
-              onPress={() => void handleAddMission()}
-              disabled={missionBusy}
+              onPress={handleAddMission}
+              style={{ backgroundColor: COLORS.red, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 8 }}
             >
-              <Text style={styles.missionAddText}>Add</Text>
+              <Text style={{ color: COLORS.text, fontWeight: '700' }}>Add</Text>
             </Pressable>
           </View>
 
-          {missionError !== '' && (
-            <View style={styles.errorCard}>
-              <Text style={styles.errorText}>{missionError}</Text>
-              <Pressable onPress={() => void loadMissions()}>
-                <Text style={styles.sectionAction}>Retry loading missions</Text>
-              </Pressable>
-            </View>
-          )}
-
           {missionLoading ? (
-            <View style={styles.loadingRow}>
-              <ActivityIndicator size="small" color={COLORS.red} />
-              <Text style={styles.mutedText}>Loading your missions...</Text>
-            </View>
+            <ActivityIndicator size="small" color={COLORS.red} />
           ) : missions.length === 0 ? (
-            <Text style={styles.emptyText}>No missions yet. Add your first mission above.</Text>
+            <Text style={styles.mutedText}>Belum ada misi aktif.</Text>
           ) : (
             missions.map((mission) => (
-              <View key={mission.id} style={styles.missionCard}>
-                <Text style={styles.missionTitle}>{mission.title}</Text>
-                <Text style={styles.missionMeta}>
-                  {mission.reward_points} points · {mission.status}
-                </Text>
-                <View style={styles.missionActions}>
-                  <Pressable
-                    style={[
-                      styles.missionStatusButton,
-                      mission.status === 'completed' && styles.missionStatusDone,
-                      busyMissionId === mission.id && styles.disabledButton,
-                    ]}
-                    onPress={() => void handleToggleMission(mission)}
-                    disabled={busyMissionId !== '' || mission.id.startsWith('temp-')}
+              <View
+                key={mission.id}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingVertical: 8,
+                  borderTopWidth: 1,
+                  borderTopColor: COLORS.border,
+                }}
+              >
+                <Pressable onPress={() => handleToggleMission(mission)} style={{ flex: 1 }}>
+                  <Text
+                    style={{
+                      color: mission.status === 'completed' ? COLORS.muted : COLORS.text,
+                      textDecorationLine: mission.status === 'completed' ? 'line-through' : 'none',
+                      fontWeight: '600',
+                    }}
                   >
-                    <Text style={styles.missionStatusText}>
-                      {mission.status === 'completed' ? 'Mark Pending' : 'Complete'}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    style={[
-                      styles.missionDeleteButton,
-                      busyMissionId === mission.id && styles.disabledButton,
-                    ]}
-                    onPress={() => void handleDeleteMission(mission.id)}
-                    disabled={busyMissionId !== '' || mission.id.startsWith('temp-')}
-                  >
-                    <Text style={styles.missionDeleteText}>Delete</Text>
-                  </Pressable>
-                </View>
+                    {mission.status === 'completed' ? '✓ ' : '○ '}
+                    {mission.title} (+{mission.reward_points} XP)
+                  </Text>
+                </Pressable>
+                <Pressable onPress={() => handleDeleteMission(mission.id)} style={{ padding: 4 }}>
+                  <Ionicons name="trash-outline" size={18} color={COLORS.red} />
+                </Pressable>
               </View>
             ))
           )}
         </View>
 
-        <View style={styles.sectionHeading}>
-          <View>
-            <Text style={styles.sectionTitle}>SUGGESTED AGENTS</Text>
-            <Text style={styles.apiNote}>Live data from Valorant API</Text>
-          </View>
-          <Pressable
-            style={styles.refreshButton}
-            onPress={() => void loadAgents()}
-            disabled={isLoading}
-          >
-            <Ionicons name="refresh-outline" size={17} color={COLORS.text} />
-            <Text style={styles.refreshText}>Refresh</Text>
-          </Pressable>
-        </View>
-
+        {/* MODUL 3: Suggested Agents */}
+        <Text style={[styles.sectionTitle, { marginTop: 8 }]}>
+          SUGGESTED AGENTS ({recommendedRole})
+        </Text>
         <TextInput
           value={search}
           onChangeText={setSearch}
@@ -466,106 +314,45 @@ export default function Index() {
           autoCapitalize="none"
         />
 
-        {!isLoading && errorMessage === '' && (
-          <Text style={styles.resultCount}>
-            Showing {filteredAgents.length} of {agents.length} agents · highest role fit first
+        {isLoading && <ActivityIndicator size="small" color={COLORS.red} />}
+        {errorMessage !== '' && (
+          <Text style={{ color: COLORS.red, marginBottom: 12, fontSize: 13 }}>
+            {errorMessage}
           </Text>
         )}
 
-        {isLoading && (
-          <View style={styles.loadingRow}>
-            <ActivityIndicator size="small" color={COLORS.red} />
-            <Text style={styles.mutedText}>Loading agents...</Text>
-          </View>
-        )}
-
-        {errorMessage !== '' && (
-          <View style={styles.errorCard}>
-            <Text style={styles.errorTitle}>Unable to load agents</Text>
-            <Text style={styles.errorText}>{errorMessage}</Text>
-            <Pressable style={styles.primaryButton} onPress={() => void loadAgents()}>
-              <Text style={styles.primaryButtonText}>Try Again</Text>
-            </Pressable>
-          </View>
-        )}
-
-        {!isLoading && errorMessage === '' && agents.length === 0 && (
-          <Text style={styles.emptyText}>No agents were returned by the API.</Text>
-        )}
-
-        {!isLoading && errorMessage === '' && agents.length > 0 && filteredAgents.length === 0 && (
-          <Text style={styles.emptyText}>No agents match your search.</Text>
-        )}
-
         {!isLoading &&
-          errorMessage === '' &&
-          filteredAgents.map((agent) => {
-            const isSelected = selectedAgent === agent.id;
-
-            return (
-              <Pressable
-                key={agent.id}
-                onPress={() => setSelectedAgent(agent.id)}
-                style={[
-                  styles.agentCard,
-                  {
-                    borderColor: isSelected ? COLORS.red : COLORS.border,
-                    backgroundColor: isSelected ? COLORS.redDark : COLORS.card,
+          filteredAgents.map((agent) => (
+            <Pressable
+              key={agent.id}
+              onPress={() =>
+                router.push({
+                  pathname: '/(app)/detail',
+                  params: {
+                    id: agent.id,
+                    name: agent.name,
+                    role: agent.role,
+                    description: agent.description,
+                    icon: agent.icon,
                   },
-                ]}
-              >
-                {agent.icon ? (
-                  <Image source={{ uri: agent.icon }} style={styles.agentIcon} />
-                ) : (
-                  <Ionicons
-                    name="person-circle-outline"
-                    size={42}
-                    color={COLORS.red}
-                  />
-                )}
-
-                <View style={styles.agentInfo}>
-                  <Text style={styles.agentName}>{agent.name}</Text>
-                  <Text style={styles.mutedText}>{agent.role}</Text>
-                  <Text style={styles.agentDescription} numberOfLines={2}>
-                    {agent.description}
-                  </Text>
-                </View>
-
-                <View style={styles.fitContainer}>
-                  <Text style={styles.fitValue}>{agent.fit}%</Text>
-                  <Text style={styles.fitLabel}>Role Fit</Text>
-                </View>
-              </Pressable>
-            );
-          })}
-
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>RECENT MATCHES</Text>
-          <View style={styles.matchesRow}>
-            {recentMatches.map((result, index) => (
-              <View
-                key={`${result}-${index}`}
-                style={[
-                  styles.matchBox,
-                  {
-                    backgroundColor:
-                      result === 'W' ? COLORS.win : COLORS.redDark,
-                  },
-                ]}
-              >
-                <Text style={styles.matchText}>{result}</Text>
+                })
+              }
+              style={styles.agentCard}
+            >
+              {agent.icon ? (
+                <Image source={{ uri: agent.icon }} style={styles.agentIcon} />
+              ) : (
+                <Ionicons name="person-circle-outline" size={42} color={COLORS.red} />
+              )}
+              <View style={styles.agentInfo}>
+                <Text style={styles.agentName}>{agent.name}</Text>
+                <Text style={styles.mutedText}>{agent.role}</Text>
+                <Text style={styles.agentDescription} numberOfLines={2}>
+                  {agent.description}
+                </Text>
               </View>
-            ))}
-          </View>
-          <Text style={styles.mutedText}>{matchSummary}</Text>
-        </View>
-
-        <SecureVaultDemo />
-
-        <Text style={styles.footerText}>
-          FRAG · React Native and TypeScript prototype
-        </Text>
+            </Pressable>
+          ))}
       </ScrollView>
     </SafeAreaView>
   );

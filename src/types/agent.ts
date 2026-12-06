@@ -1,9 +1,4 @@
-export type Role =
-  | 'Duelist'
-  | 'Sentinel'
-  | 'Controller'
-  | 'Initiator'
-  | 'Unknown';
+export type RoleName = 'Duelist' | 'Sentinel' | 'Controller' | 'Initiator' | string;
 
 export interface Player {
   name: string;
@@ -13,25 +8,22 @@ export interface Player {
   headshot: number;
 }
 
-export interface ApiAgent {
+export interface RawValorantAgent {
   uuid: string;
   displayName: string;
   description: string;
-  displayIcon: string | null;
-  isPlayableCharacter: boolean;
-  role: { displayName: string } | null;
-}
-
-export interface ValorantApiResponse {
-  status: number;
-  data: ApiAgent[];
+  displayIcon: string;
+  role?: {
+    displayName: RoleName;
+    description: string;
+  };
 }
 
 export interface Agent {
   id: string;
   name: string;
-  role: Role;
+  role: RoleName;
   description: string;
-  icon: string | null;
-  fit: number;
+  icon: string;
+  match: number;
 }

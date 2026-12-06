@@ -1,52 +1,65 @@
 import 'react-native-url-polyfill/auto';
-import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
-import { createClient, processLock } from '@supabase/supabase-js';
-import type { Database } from '../types/database';
+import { createClient } from '@supabase/supabase-js';
+import { Platform } from 'react-native';
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+const JWT_TOKEN_KEY = 'frag_jwt_access_token';
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+export async function saveAccessToken(token: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    localStorage.setItem(JWT_TOKEN_KEY, token);
+    return;
+  }
+  await SecureStore.setItemAsync(JWT_TOKEN_KEY, token);
+}
 
-// The web fallback is temporary and is not persisted. Native devices use SecureStore.
-const webMemoryStorage = new Map<string, string>();
+export async function getAccessToken(): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    return localStorage.getItem(JWT_TOKEN_KEY);
+  }
+  return await SecureStore.getItemAsync(JWT_TOKEN_KEY);
+}
 
-const secureStorage = {
-  getItem: async (key: string): Promise<string | null> => {
+export async function deleteAccessToken(): Promise<void> {
+  if (Platform.OS === 'web') {
+    localStorage.removeItem(JWT_TOKEN_KEY);
+    return;
+  }
+  await SecureStore.deleteItemAsync(JWT_TOKEN_KEY);
+}
+
+// Adapter penyimpanan token terenkripsi (iOS Keychain / Android Keystore)
+const ExpoSecureStoreAdapter = {
+  getItem: (key: string) => {
     if (Platform.OS === 'web') {
-      return webMemoryStorage.get(key) ?? null;
+      return Promise.resolve(localStorage.getItem(key));
     }
-
     return SecureStore.getItemAsync(key);
   },
-  setItem: async (key: string, value: string): Promise<void> => {
+  setItem: (key: string, value: string) => {
     if (Platform.OS === 'web') {
-      webMemoryStorage.set(key, value);
-      return;
+      localStorage.setItem(key, value);
+      return Promise.resolve();
     }
-
-    await SecureStore.setItemAsync(key, value);
+    return SecureStore.setItemAsync(key, value);
   },
-  removeItem: async (key: string): Promise<void> => {
+  removeItem: (key: string) => {
     if (Platform.OS === 'web') {
-      webMemoryStorage.delete(key);
-      return;
+      localStorage.removeItem(key);
+      return Promise.resolve();
     }
-
-    await SecureStore.deleteItemAsync(key);
+    return SecureStore.deleteItemAsync(key);
   },
 };
 
-export const supabase = isSupabaseConfigured
-  ? createClient<Database>(supabaseUrl!, supabaseAnonKey!, {
-      auth: {
-        storage: secureStorage,
-        autoRefreshToken: true,
-        persistSession: true,
-        detectSessionInUrl: false,
-        flowType: 'pkce',
-        lock: processLock,
-      },
-    })
-  : null;
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
+
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    storage: ExpoSecureStoreAdapter,
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: false,
+  },
+});

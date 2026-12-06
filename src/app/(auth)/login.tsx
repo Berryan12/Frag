@@ -1,199 +1,228 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   SafeAreaView,
-  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, styles } from '../../constants/styles';
 import { supabase } from '../../lib/supabase';
+import { COLORS } from '../../constants/styles';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [callsign, setCallsign] = useState<string>('');
   const [isRegistering, setIsRegistering] = useState<boolean>(false);
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [errorMessage, setErrorMessage] = useState<string>('');
-  const [infoMessage, setInfoMessage] = useState<string>('');
+  const [loading, setLoading] = useState<boolean>(false);
 
-  async function handleAuth(): Promise<void> {
-    setErrorMessage('');
-    setInfoMessage('');
-
-    if (!supabase) {
-      setErrorMessage('Supabase is not configured. Add your project URL and anon key to .env.');
-      return;
-    }
-
+  async function handleAuth() {
+    // 1. Sanitasi input: hapus spasi tidak terlihat di awal/akhir teks
     const cleanEmail = email.trim();
     const cleanCallsign = callsign.trim();
 
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      setErrorMessage('Enter a valid email address.');
-      return;
-    }
-
-    if (password.length < 6) {
-      setErrorMessage('Password must contain at least 6 characters.');
+    if (!cleanEmail || !password) {
+      Alert.alert('FRAG Auth', 'Email dan password wajib diisi.');
       return;
     }
 
     if (isRegistering && !cleanCallsign) {
-      setErrorMessage('Enter a callsign to create your account.');
+      Alert.alert('FRAG Auth', 'Masukkan Tactical Callsign kamu terlebih dahulu.');
       return;
     }
 
-    setIsSubmitting(true);
+    setLoading(true);
 
     try {
       if (isRegistering) {
+        // Mode Sign Up (Registrasi Agen Baru + Metadata Callsign)
         const { data, error } = await supabase.auth.signUp({
           email: cleanEmail,
           password,
           options: {
-            data: { callsign: cleanCallsign },
+            data: {
+              callsign: cleanCallsign,
+              role: 'agent',
+            },
           },
         });
 
         if (error) throw error;
 
         if (data.session) {
-          setInfoMessage('Account created. Opening FRAG...');
+          Alert.alert('Recruitment Complete', `Selamat datang di FRAG HQ, ${cleanCallsign}!`);
         } else {
-          setInfoMessage('Account created. Check your email to confirm, then sign in.');
+          Alert.alert('Registrasi Berhasil', 'Silakan cek email atau langsung login.');
+          setIsRegistering(false);
         }
       } else {
+        // Mode Sign In (Autentikasi Pengguna Lama)
         const { error } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
           password,
         });
 
         if (error) throw error;
-        setInfoMessage('Login successful. Opening FRAG...');
+        // Navigasi ke /(app) otomatis ditangani oleh NavigationGuard di _layout.tsx
       }
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : 'Authentication failed. Please try again.'
-      );
+    } catch (error: any) {
+      Alert.alert('Access Denied', error.message ?? 'Gagal melakukan autentikasi.');
     } finally {
-      setIsSubmitting(false);
+      setLoading(false);
     }
   }
 
-  function toggleMode(): void {
-    setIsRegistering((current) => !current);
-    setErrorMessage('');
-    setInfoMessage('');
-  }
-
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={authStyles.safeArea}>
       <KeyboardAvoidingView
-        style={styles.authPage}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={authStyles.container}
       >
-        <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled">
-          <View style={styles.authLogo}>
-            <Ionicons name="stats-chart" size={34} color={COLORS.red} />
-          </View>
+        <View style={authStyles.card}>
+          <Ionicons
+            name="shield-half"
+            size={56}
+            color={COLORS.red}
+            style={{ alignSelf: 'center', marginBottom: 12 }}
+          />
 
-          <Text style={styles.brand}>FRAG</Text>
-          <Text style={styles.authSubtitle}>PLAYER STATS & AGENT FINDER</Text>
-
-          <View style={styles.authCard}>
-            <Text style={styles.authTitle}>
-              {isRegistering ? 'Create your account' : 'Welcome back'}
-            </Text>
-            <Text style={styles.mutedText}>
-              {isRegistering
-                ? 'Register a FRAG account to save your missions.'
-                : 'Sign in to access your FRAG dashboard.'}
-            </Text>
-
-            {isRegistering && (
-              <>
-                <Text style={styles.formLabel}>CALLSIGN</Text>
-                <TextInput
-                  value={callsign}
-                  onChangeText={setCallsign}
-                  placeholder="Your callsign"
-                  placeholderTextColor={COLORS.muted}
-                  style={styles.formInput}
-                  autoCapitalize="words"
-                  editable={!isSubmitting}
-                />
-              </>
-            )}
-
-            <Text style={styles.formLabel}>EMAIL</Text>
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              placeholder="name@example.com"
-              placeholderTextColor={COLORS.muted}
-              style={styles.formInput}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="email"
-              editable={!isSubmitting}
-            />
-
-            <Text style={styles.formLabel}>PASSWORD</Text>
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              placeholder="At least 6 characters"
-              placeholderTextColor={COLORS.muted}
-              style={styles.formInput}
-              secureTextEntry
-              autoCapitalize="none"
-              autoComplete={isRegistering ? 'new-password' : 'password'}
-              editable={!isSubmitting}
-            />
-
-            {errorMessage !== '' && (
-              <Text style={styles.formError}>{errorMessage}</Text>
-            )}
-            {infoMessage !== '' && (
-              <Text style={styles.formSuccess}>{infoMessage}</Text>
-            )}
-
-            <Pressable
-              style={[styles.formButton, isSubmitting && styles.disabledButton]}
-              onPress={() => void handleAuth()}
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? (
-                <ActivityIndicator color={COLORS.text} />
-              ) : (
-                <Text style={styles.formButtonText}>
-                  {isRegistering ? 'Register' : 'Sign In'}
-                </Text>
-              )}
-            </Pressable>
-
-            <Pressable onPress={toggleMode} disabled={isSubmitting} style={styles.modeButton}>
-              <Text style={styles.modeButtonText}>
-                {isRegistering
-                  ? 'Already have an account? Sign in'
-                  : 'New here? Create an account'}
-              </Text>
-            </Pressable>
-          </View>
-
-          <Text style={styles.authFootnote}>
-            Your login session is stored securely on supported mobile devices.
+          <Text style={authStyles.title}>
+            {isRegistering ? 'AGENT RECRUITMENT' : 'FRAG HQ SIGN IN'}
           </Text>
-        </ScrollView>
+          <Text style={authStyles.subtitle}>
+            {isRegistering
+              ? 'Daftarkan akun untuk menyimpan data statistik & agen favorit'
+              : 'Masuk dengan akun terdaftar untuk mengakses tracker'}
+          </Text>
+
+          {isRegistering && (
+            <TextInput
+              value={callsign}
+              onChangeText={setCallsign}
+              placeholder="Tactical Callsign (e.g. Koyok)"
+              placeholderTextColor={COLORS.muted}
+              autoCapitalize="words"
+              style={authStyles.input}
+            />
+          )}
+
+          <TextInput
+            value={email}
+            onChangeText={setEmail}
+            placeholder="Operative Email"
+            placeholderTextColor={COLORS.muted}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={authStyles.input}
+          />
+
+          <TextInput
+            value={password}
+            onChangeText={setPassword}
+            placeholder="Access Password (min. 6 karakter)"
+            placeholderTextColor={COLORS.muted}
+            secureTextEntry
+            style={authStyles.input}
+          />
+
+          {/* Tombol Submit dengan disabled={loading} dan ActivityIndicator */}
+          <Pressable
+            onPress={handleAuth}
+            disabled={loading}
+            style={[authStyles.submitButton, loading && { opacity: 0.7 }]}
+          >
+            {loading ? (
+              <ActivityIndicator color={COLORS.text} />
+            ) : (
+              <Text style={authStyles.submitText}>
+                {isRegistering ? 'Enlist as Agent' : 'Authenticate & Enter HQ'}
+              </Text>
+            )}
+          </Pressable>
+
+          <Pressable
+            onPress={() => setIsRegistering(!isRegistering)}
+            disabled={loading}
+            style={authStyles.switchButton}
+          >
+            <Text style={authStyles.switchText}>
+              {isRegistering
+                ? 'Sudah punya akun? Sign In di sini'
+                : 'Belum punya kredensial? Register di sini'}
+            </Text>
+          </Pressable>
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
+
+const authStyles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  container: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 20,
+  },
+  card: {
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 24,
+  },
+  title: {
+    color: COLORS.text,
+    fontSize: 24,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  subtitle: {
+    color: COLORS.muted,
+    fontSize: 13,
+    textAlign: 'center',
+    marginBottom: 20,
+    lineHeight: 18,
+  },
+  input: {
+    backgroundColor: COLORS.background,
+    color: COLORS.text,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    padding: 14,
+    marginBottom: 12,
+    fontSize: 14,
+  },
+  submitButton: {
+    backgroundColor: COLORS.red,
+    padding: 15,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginTop: 6,
+  },
+  submitText: {
+    color: COLORS.text,
+    fontWeight: '700',
+    fontSize: 16,
+  },
+  switchButton: {
+    marginTop: 16,
+    alignItems: 'center',
+  },
+  switchText: {
+    color: COLORS.muted,
+    fontSize: 13,
+  },
+});

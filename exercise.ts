@@ -1,4 +1,4 @@
-type Role = 'Duelist' | 'Sentinel' | 'Controller' | 'Initiator';
+type Role = 'Duelist' | 'Sentinel' | 'Controller';
 
 interface PlayerScore {
   name: string;
@@ -18,19 +18,16 @@ function getPerformance(kd: number): string {
   } else if (kd >= 1.0) {
     return 'Good';
   }
+
   return 'Needs Improvement';
 }
 
-players
-  .map((player) => ({
-    name: player.name,
-    performance: getPerformance(player.kd),
-  }))
-  .forEach((player) => {
-    console.log(`${player.name} - ${player.performance}`);
-  });
+players.map((player) => {
+  console.log(`${player.name} - ${getPerformance(player.kd)}`);
+});
 
 let index: number = 0;
+
 while (index < players.length) {
   console.log(`Player ${index + 1}: ${players[index].name}`);
   index++;
