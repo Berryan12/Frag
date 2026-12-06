@@ -3,6 +3,31 @@ import * as SecureStore from 'expo-secure-store';
 import { createClient } from '@supabase/supabase-js';
 import { Platform } from 'react-native';
 
+const JWT_TOKEN_KEY = 'frag_jwt_access_token';
+
+export async function saveAccessToken(token: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    localStorage.setItem(JWT_TOKEN_KEY, token);
+    return;
+  }
+  await SecureStore.setItemAsync(JWT_TOKEN_KEY, token);
+}
+
+export async function getAccessToken(): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    return localStorage.getItem(JWT_TOKEN_KEY);
+  }
+  return await SecureStore.getItemAsync(JWT_TOKEN_KEY);
+}
+
+export async function deleteAccessToken(): Promise<void> {
+  if (Platform.OS === 'web') {
+    localStorage.removeItem(JWT_TOKEN_KEY);
+    return;
+  }
+  await SecureStore.deleteItemAsync(JWT_TOKEN_KEY);
+}
+
 // Adapter penyimpanan token terenkripsi (iOS Keychain / Android Keystore)
 const ExpoSecureStoreAdapter = {
   getItem: (key: string) => {

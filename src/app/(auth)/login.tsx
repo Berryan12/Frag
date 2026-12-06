@@ -37,7 +37,6 @@ export default function LoginScreen() {
       return;
     }
 
-    // 2. Aktifkan state loading untuk mencegah multiple submission
     setLoading(true);
 
     try {
@@ -133,6 +132,7 @@ export default function LoginScreen() {
             style={authStyles.input}
           />
 
+          {/* Tombol Submit dengan disabled={loading} dan ActivityIndicator */}
           <Pressable
             onPress={handleAuth}
             disabled={loading}

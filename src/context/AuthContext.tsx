@@ -9,7 +9,7 @@ interface AuthContextType {
   signOut: () => Promise<void>;
 }
 
-// 1. Membuat Context dengan nilai default
+// Membuat Context dengan nilai default
 const AuthContext = createContext<AuthContextType>({
   user: null,
   session: null,
@@ -17,21 +17,21 @@ const AuthContext = createContext<AuthContextType>({
   signOut: async () => {},
 });
 
-// 2. Provider yang akan membungkus seluruh aplikasi di Root Layout
+//Provider yang akan membungkus seluruh aplikasi di Root Layout
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    // A. Rehidrasi Sesi: Cek apakah ada token tersimpan di SecureStore saat aplikasi dibuka
+    // Rehidrasi Sesi: Cek apakah ada token tersimpan di SecureStore saat aplikasi dibuka
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
       setUser(session?.user ?? null);
       setIsLoading(false);
     });
 
-    // B. Real-time Subscription: Pantau perubahan status auth (SIGNED_IN, SIGNED_OUT, TOKEN_REFRESHED)
+    // Real-time Subscription: Pantau perubahan status auth 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -40,7 +40,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsLoading(false);
     });
 
-    // C. Bersihkan listener saat komponen tidak lagi digunakan
+    // Bersihkan listener saat komponen tidak lagi digunakan
     return () => {
       subscription.unsubscribe();
     };
@@ -58,5 +58,5 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-// 3. Custom Hook agar halaman lain mudah memanggil data auth
+//Custom Hook agar halaman lain mudah memanggil data auth
 export const useAuth = () => useContext(AuthContext);

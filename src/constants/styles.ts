@@ -12,6 +12,24 @@ export const COLORS = {
 };
 
 export const styles = StyleSheet.create({
+  agentIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    marginRight: 12,
+    backgroundColor: COLORS.background,
+  },
+  agentInfo: {
+    flex: 1,
+    marginRight: 8,
+  },
+  agentDescription: {
+    color: COLORS.muted,
+    fontSize: 12,
+    marginTop: 4,
+    lineHeight: 16,
+  },
+  
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.background,

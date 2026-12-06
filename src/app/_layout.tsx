@@ -17,10 +17,10 @@ function NavigationGuard() {
     const inAuthGroup = segments[0] === '(auth)';
 
     if (!user && !inAuthGroup) {
-      // Belum login tapi mencoba masuk ke area (app) -> arahkan ke halaman login
+      // Belum login tapi mencoba masuk ke area (app)
       router.replace('/(auth)/login');
     } else if (user && inAuthGroup) {
-      // Sudah login tapi masih berada di halaman login -> arahkan ke halaman utama
+      // Sudah login tapi masih berada di halaman login
       router.replace('/(app)');
     }
   }, [user, isLoading, segments]);
