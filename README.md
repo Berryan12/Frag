@@ -1,4 +1,4 @@
-# FRAG - Module 1
+# FRAG
 
 This version is made for the current `create-expo-app` folder structure that uses `src/app`.
 
