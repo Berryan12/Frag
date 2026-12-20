@@ -145,6 +145,9 @@ export default function FragDashboardScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
 
+  // Modul 6: Badge count notifikasi
+  const [notifCount, setNotifCount] = useState<number>(1);
+
   // Modul 4: Token & Missions state
   const [storedJwt, setStoredJwt] = useState<string | null>(null);
   const [missions, setMissions] = useState<Mission[]>([]);
@@ -389,7 +392,7 @@ export default function FragDashboardScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
-        {/* Original Header */}
+        {/* Original Header + Notification Bell (Modul 6) */}
         <View style={styles.header}>
           <View style={styles.logo}>
             <Ionicons name="stats-chart" size={30} color={COLORS.red} />
@@ -398,10 +401,55 @@ export default function FragDashboardScreen() {
             <Text style={styles.brand}>FRAG</Text>
             <Text style={styles.subtitle}>Player Stats & Agent Finder</Text>
           </View>
-          <Pressable style={styles.signOutButton} onPress={() => void handleSignOut()}>
-            <Ionicons name="log-out-outline" size={16} color={COLORS.text} />
-            <Text style={styles.signOutText}>Sign Out</Text>
-          </Pressable>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Pressable
+              onPress={() => {
+                setNotifCount(0);
+                router.push('/notifications' as never);
+              }}
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                backgroundColor: '#18181B',
+                borderWidth: 1,
+                borderColor: '#3F3F46',
+                alignItems: 'center',
+                justifyContent: 'center',
+                position: 'relative',
+              }}
+            >
+              <Ionicons name="notifications-outline" size={20} color="#FFFFFF" />
+              {notifCount > 0 && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: -3,
+                    right: -3,
+                    minWidth: 18,
+                    height: 18,
+                    borderRadius: 9,
+                    backgroundColor: '#E53935',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingHorizontal: 4,
+                    borderWidth: 1.5,
+                    borderColor: '#09090B',
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800' }}>
+                    {notifCount > 9 ? '9+' : notifCount}
+                  </Text>
+                </View>
+              )}
+            </Pressable>
+
+            <Pressable style={styles.signOutButton} onPress={() => void handleSignOut()}>
+              <Ionicons name="log-out-outline" size={16} color={COLORS.text} />
+              <Text style={styles.signOutText}>Sign Out</Text>
+            </Pressable>
+          </View>
         </View>
 
         {/* Active Operative & Stored JWT Card (Module 4) */}

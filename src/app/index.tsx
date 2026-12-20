@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   SafeAreaView,
@@ -10,7 +11,9 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { COLORS, styles } from '../constants/styles';
+import { supabase } from '../lib/supabase';
 import { getAgentObjects } from '../services/agentService';
 import type { Agent, Player, Role } from '../types/agent';
 
@@ -59,13 +62,24 @@ function getMatchSummary(results: string[]): string {
 }
 
 export default function Index() {
+  const router = useRouter();
   const [search, setSearch] = useState<string>('');
   const [selectedAgent, setSelectedAgent] = useState<string>('');
   const [agents, setAgents] = useState<Agent[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const [notifCount, setNotifCount] = useState<number>(1);
 
   const recommendedRole: Role = getRecommendedRole(player);
+
+  async function handleSignOut(): Promise<void> {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      Alert.alert('Gagal Sign Out', error.message);
+      return;
+    }
+    router.replace('/login' as never);
+  }
 
   // Custom async function. It waits for the API request and updates the screen state.
   async function loadAgents(): Promise<void> {
@@ -109,13 +123,88 @@ export default function Index() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <View style={styles.logo}>
-            <Ionicons name="stats-chart" size={30} color={COLORS.red} />
+        <View
+          style={[
+            styles.header,
+            { justifyContent: 'space-between', alignItems: 'center' },
+          ]}
+        >
+          {/* Kiri: Logo & Judul FRAG */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+            <View style={styles.logo}>
+              <Ionicons name="stats-chart" size={30} color={COLORS.red} />
+            </View>
+            <View style={styles.headerText}>
+              <Text style={styles.brand}>FRAG</Text>
+              <Text style={styles.subtitle}>Player Stats & Agent Finder</Text>
+            </View>
           </View>
-          <View style={styles.headerText}>
-            <Text style={styles.brand}>FRAG</Text>
-            <Text style={styles.subtitle}>Player Stats & Agent Finder</Text>
+
+          {/* Kanan: Ikon Lonceng (Badge Merah) + Tombol Sign Out */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Pressable
+              onPress={() => {
+                setNotifCount(0);
+                router.push('/notifications' as never);
+              }}
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                backgroundColor: '#18181B',
+                borderWidth: 1,
+                borderColor: '#3F3F46',
+                alignItems: 'center',
+                justifyContent: 'center',
+                position: 'relative',
+              }}
+            >
+              <Ionicons name="notifications-outline" size={20} color="#FFFFFF" />
+              {notifCount > 0 && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: -3,
+                    right: -3,
+                    minWidth: 18,
+                    height: 18,
+                    borderRadius: 9,
+                    backgroundColor: '#E53935',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingHorizontal: 4,
+                    borderWidth: 1.5,
+                    borderColor: '#09090B',
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800' }}>
+                    {notifCount > 9 ? '9+' : notifCount}
+                  </Text>
+                </View>
+              )}
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                void handleSignOut();
+              }}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                backgroundColor: '#18181B',
+                borderWidth: 1,
+                borderColor: '#3F3F46',
+                paddingHorizontal: 12,
+                paddingVertical: 9,
+                borderRadius: 8,
+              }}
+            >
+              <Ionicons name="log-out-outline" size={16} color="#FFFFFF" />
+              <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
+                Sign Out
+              </Text>
+            </Pressable>
           </View>
         </View>
 
