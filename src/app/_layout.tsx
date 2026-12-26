@@ -74,11 +74,17 @@ function AppNavigator() {
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.background }}>
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(auth)" />
-        <Stack.Screen name="(app)" />
+        <Stack.Screen name="(auth)/login" />
+        <Stack.Screen name="(app)/index" />
+        <Stack.Screen name="(app)/dashboard-lama" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="detail" />
         <Stack.Screen name="explore" />
+        <Stack.Screen name="edit-profile" />
+        <Stack.Screen name="tracker" />
+        <Stack.Screen name="tournaments" />
+        <Stack.Screen name="match-detail" />
+        <Stack.Screen name="tournament-detail" />
       </Stack>
 
       {isLoading && (

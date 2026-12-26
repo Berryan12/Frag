@@ -65,7 +65,34 @@ export default function EditProfileScreen() {
     loadSaved();
   }, [user?.id]);
 
-  const pickImage = async (target: 'profile' | 'cover') => {
+  // 1. Ambil foto langsung dari Kamera (Modul 5: Camera)
+  const takePhoto = async (target: 'profile' | 'cover') => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(
+        'Izin Kamera Ditolak',
+        'Aktifkan izin kamera di pengaturan perangkat untuk mengambil foto secara langsung.'
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      allowsEditing: true,
+      aspect: target === 'profile' ? [1, 1] : [16, 6],
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets[0]?.uri) {
+      if (target === 'profile') {
+        setProfileUri(result.assets[0].uri);
+      } else {
+        setCoverUri(result.assets[0].uri);
+      }
+    }
+  };
+
+  // 2. Pilih foto dari Galeri
+  const pickFromGallery = async (target: 'profile' | 'cover') => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
       Alert.alert('Izin Ditolak', 'Izinkan akses galeri untuk mengganti foto.');
@@ -86,6 +113,19 @@ export default function EditProfileScreen() {
         setCoverUri(result.assets[0].uri);
       }
     }
+  };
+
+  // 3. Tampilkan pilihan sumber foto: Kamera atau Galeri
+  const handleSelectImageSource = (target: 'profile' | 'cover') => {
+    Alert.alert(
+      target === 'profile' ? 'Ganti Foto Profil' : 'Ganti Cover Image',
+      'Pilih sumber foto:',
+      [
+        { text: 'Ambil dari Kamera', onPress: () => takePhoto(target) },
+        { text: 'Pilih dari Galeri', onPress: () => pickFromGallery(target) },
+        { text: 'Batal', style: 'cancel' },
+      ]
+    );
   };
 
   const handleMenuPress = (key: SettingsMenu) => {
@@ -191,7 +231,10 @@ export default function EditProfileScreen() {
             {/* Cover Image */}
             <Text style={styles.fieldLabel}>Cover Image</Text>
             <Text style={styles.fieldHint}>jpg atau png, rasio 16:6 disarankan.</Text>
-            <Pressable style={styles.coverBox} onPress={() => pickImage('cover')}>
+            <Pressable
+              style={styles.coverBox}
+              onPress={() => handleSelectImageSource('cover')}
+            >
               {coverUri ? (
                 <Image source={{ uri: coverUri }} style={styles.coverPreview} />
               ) : (
@@ -206,15 +249,21 @@ export default function EditProfileScreen() {
             <Text style={styles.fieldLabel}>Profile Image</Text>
             <Text style={styles.fieldHint}>jpg atau png, rasio 1:1.</Text>
             <View style={styles.profileRow}>
-              <View style={styles.avatarCircle}>
+              <Pressable
+                style={styles.avatarCircle}
+                onPress={() => handleSelectImageSource('profile')}
+              >
                 {profileUri ? (
                   <Image source={{ uri: profileUri }} style={styles.avatarImg} />
                 ) : (
                   <Ionicons name="person" size={34} color="#9CA3AF" />
                 )}
-              </View>
-              <Pressable style={styles.uploadBtn} onPress={() => pickImage('profile')}>
-                <Ionicons name="cloud-upload-outline" size={16} color="#FFFFFF" />
+              </Pressable>
+              <Pressable
+                style={styles.uploadBtn}
+                onPress={() => handleSelectImageSource('profile')}
+              >
+                <Ionicons name="camera-outline" size={16} color="#FFFFFF" />
                 <Text style={styles.uploadBtnText}>Ganti Foto Profil</Text>
               </Pressable>
             </View>

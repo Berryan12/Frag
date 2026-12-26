@@ -82,3 +82,59 @@ export const MOCK_TOURNAMENTS: TournamentItem[] = [
       'https://media.valorant-api.com/maps/2fe4ed3a-450a-948b-6d6b-e89a78e680a9/splash.png',
   },
 ];
+
+// ===== MODUL 3: External API Endpoint & Interface =====
+export interface ValorantMapInfo {
+  uuid: string;
+  displayName: string;
+  splash: string;
+}
+
+interface ValorantMapApiResponse {
+  status: number;
+  data: ValorantMapInfo[];
+}
+
+// Custom async function: fetch external API ke dalam objek ber-interface
+export async function fetchValorantMapPool(): Promise<ValorantMapInfo[]> {
+  const response = await fetch('https://valorant-api.com/v1/maps');
+  if (!response.ok) {
+    throw new Error('Gagal mengambil data map dari Valorant API.');
+  }
+  const json: ValorantMapApiResponse = await response.json();
+  return json.data.filter((m) => Boolean(m.splash));
+}
+
+// Custom Promise dengan resolve() & reject()
+export function validateTeamRegistration(
+  teamName: string,
+  captainId: string
+): Promise<{ teamName: string; captainId: string }> {
+  return new Promise((resolve, reject) => {
+    const cleanTeam = teamName.trim();
+    const cleanCaptain = captainId.trim();
+
+    if (!cleanTeam || !cleanCaptain) {
+      reject(new Error('Nama Tim dan Riot ID Kapten wajib diisi.'));
+      return;
+    }
+
+    if (!cleanCaptain.includes('#')) {
+      reject(new Error('Format Riot ID Kapten harus menyertakan tanda #, contoh: AghXo#eyyen'));
+      return;
+    }
+
+    resolve({ teamName: cleanTeam, captainId: cleanCaptain });
+  });
+}
+
+// Contoh penggunaan .then() (mengambil 1 banner map acak dari API eksternal)
+export function getRandomMapBanner(): Promise<string> {
+  return fetchValorantMapPool().then((maps) => {
+    if (maps.length === 0) {
+      return Promise.reject(new Error('Map pool kosong.'));
+    }
+    const randomIndex = Math.floor(Math.random() * maps.length);
+    return Promise.resolve(maps[randomIndex].splash);
+  });
+}

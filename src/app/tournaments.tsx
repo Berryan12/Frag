@@ -3,6 +3,7 @@ import {
   Alert,
   Image,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,9 +12,14 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { MOCK_TOURNAMENTS } from '../services/tournamentService';
+import {
+  MOCK_TOURNAMENTS,
+  getRandomMapBanner,
+  validateTeamRegistration,
+} from '../services/tournamentService';
 import {
   TournamentCategory,
   TournamentFormat,
@@ -23,6 +29,17 @@ import {
 
 const STORAGE_TOURNAMENTS_KEY = '@fragteman_tournaments_v1';
 const STORAGE_JOINED_KEY = '@fragteman_joined_tournaments_v1';
+
+// Agar notifikasi lokal tetap tampil sebagai banner saat aplikasi sedang terbuka (foreground)
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
 
 const CATEGORY_FILTERS = ['Semua', '5v5 Competitive', 'Premier', 'Skirmish', 'Gratis'] as const;
 type CategoryFilter = (typeof CATEGORY_FILTERS)[number];
@@ -62,8 +79,9 @@ export default function TournamentsScreen() {
   const [teamName, setTeamName] = useState('');
   const [captainId, setCaptainId] = useState('');
 
-  // Modal Buat Turnamen Baru
+  // Modal Buat / Edit Turnamen
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [newDate, setNewDate] = useState('');
   const [newPrize, setNewPrize] = useState('');
@@ -72,7 +90,44 @@ export default function TournamentsScreen() {
   const [newCategory, setNewCategory] = useState<TournamentCategory>('5v5 Competitive');
   const [newFormat, setNewFormat] = useState<TournamentFormat>('5v5 Single Elim');
 
-  // Load data tersimpan saat halaman dibuka
+  // Helper Notifikasi Lokal (Modul 6) - Aman untuk Expo Go & APK
+  const triggerLocalNotification = async (title: string, body: string) => {
+    try {
+      const { status: existingStatus } = await Notifications.getPermissionsAsync();
+      let finalStatus = existingStatus;
+      if (existingStatus !== 'granted') {
+        const { status } = await Notifications.requestPermissionsAsync();
+        finalStatus = status;
+      }
+      if (finalStatus !== 'granted') return;
+
+      // Pisahkan try/catch khusus Android channel agar jika Expo Go menolak,
+      // notifikasi lokal tetap terkirim!
+      if (Platform.OS === 'android') {
+        try {
+          await Notifications.setNotificationChannelAsync('fragteman-default', {
+            name: 'FragTeman Turnamen',
+            importance: Notifications.AndroidImportance.MAX,
+          });
+        } catch (channelErr) {
+          console.log('Lewati channel setup di Expo Go:', channelErr);
+        }
+      }
+
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title,
+          body,
+          data: { screen: '/tournaments' },
+        },
+        trigger: null, // langsung tampil seketika
+      });
+    } catch (err) {
+      console.warn('Gagal mengirim notifikasi lokal:', err);
+    }
+  };
+
+  // Load data tersimpan saat halaman dibuka (Modul 4)
   useEffect(() => {
     const loadSaved = async () => {
       try {
@@ -95,7 +150,7 @@ export default function TournamentsScreen() {
     loadSaved();
   }, []);
 
-  // Simpan otomatis setiap kali tournaments atau joinedIds berubah
+  // Simpan otomatis ke AsyncStorage
   useEffect(() => {
     if (!isLoaded) return;
     AsyncStorage.setItem(STORAGE_TOURNAMENTS_KEY, JSON.stringify(tournaments)).catch(() => {});
@@ -177,34 +232,102 @@ export default function TournamentsScreen() {
     } as never);
   };
 
+  // Helper Reset Form Modal Buat / Edit
+  const resetFormModal = () => {
+    setCreateOpen(false);
+    setEditingId(null);
+    setNewTitle('');
+    setNewDate('');
+    setNewPrize('');
+    setNewFee('0');
+    setNewMaxTeams('16');
+    setNewCategory('5v5 Competitive');
+    setNewFormat('5v5 Single Elim');
+  };
+
+  // Buka Modal dalam Mode Buat Baru
+  const openCreateTournament = () => {
+    setEditingId(null);
+    setNewTitle('');
+    setNewDate('');
+    setNewPrize('');
+    setNewFee('0');
+    setNewMaxTeams('16');
+    setNewCategory('5v5 Competitive');
+    setNewFormat('5v5 Single Elim');
+    setCreateOpen(true);
+  };
+
+  // Buka Modal dalam Mode Edit
+  const openEditTournament = (item: TournamentItem) => {
+    setEditingId(item.id);
+    setNewTitle(item.title);
+    setNewDate(item.dateLabel);
+    setNewPrize(item.prizePool);
+    setNewFee(String(item.entryFee));
+    setNewMaxTeams(String(item.maxTeams));
+    setNewCategory(item.category);
+    setNewFormat(item.format);
+    setCreateOpen(true);
+  };
+
+  // Hapus Turnamen
+  const handleDeleteTournament = (item: TournamentItem) => {
+    Alert.alert(
+      'Hapus Turnamen?',
+      `Yakin ingin menghapus turnamen "${item.title}" secara permanen?`,
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Hapus',
+          style: 'destructive',
+          onPress: () => {
+            setTournaments((prev) => prev.filter((t) => t.id !== item.id));
+            setJoinedIds((prev) => prev.filter((id) => id !== item.id));
+            Alert.alert('Terhapus', `Turnamen "${item.title}" berhasil dihapus.`);
+          },
+        },
+      ]
+    );
+  };
+
+  // Modul 3: Menggunakan Promise (.then, resolve, reject) saat konfirmasi daftar
   const handleConfirmRegister = () => {
     if (!registerTarget) return;
-    if (!teamName.trim() || !captainId.trim()) {
-      Alert.alert('Data belum lengkap', 'Isi Nama Tim dan Riot ID Kapten.');
-      return;
-    }
+    const target = registerTarget;
 
-    setTournaments((prev) =>
-      prev.map((item) => {
-        if (item.id !== registerTarget.id) return item;
-        const nextCount = Math.min(item.registeredTeams + 1, item.maxTeams);
-        return {
-          ...item,
-          registeredTeams: nextCount,
-          status: nextCount >= item.maxTeams ? 'Full' : item.status,
-        };
+    validateTeamRegistration(teamName, captainId)
+      .then((validData) => {
+        setTournaments((prev) =>
+          prev.map((item) => {
+            if (item.id !== target.id) return item;
+            const nextCount = Math.min(item.registeredTeams + 1, item.maxTeams);
+            return {
+              ...item,
+              registeredTeams: nextCount,
+              status: nextCount >= item.maxTeams ? 'Full' : item.status,
+            };
+          })
+        );
+        setJoinedIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
+
+        // Trigger Notifikasi Lokal (Modul 6)
+        triggerLocalNotification(
+          'Pendaftaran Berhasil!',
+          `Tim "${validData.teamName}" (${validData.captainId}) resmi terdaftar di ${target.title}.`
+        );
+
+        Alert.alert(
+          'Pendaftaran Berhasil',
+          `Tim "${validData.teamName}" berhasil terdaftar di ${target.title}.`
+        );
+        setTeamName('');
+        setCaptainId('');
+        setRegisterTarget(null);
       })
-    );
-    setJoinedIds((prev) =>
-      prev.includes(registerTarget.id) ? prev : [...prev, registerTarget.id]
-    );
-    Alert.alert(
-      'Pendaftaran Berhasil',
-      `Tim "${teamName.trim()}" berhasil terdaftar di ${registerTarget.title}.`
-    );
-    setTeamName('');
-    setCaptainId('');
-    setRegisterTarget(null);
+      .catch((err: Error) => {
+        Alert.alert('Validasi Gagal', err.message);
+      });
   };
 
   const handleCancelRegister = (item: TournamentItem) => {
@@ -229,17 +352,58 @@ export default function TournamentsScreen() {
               })
             );
             setJoinedIds((prev) => prev.filter((id) => id !== item.id));
-            Alert.alert('Pendaftaran Dibatalkan', `Kamu telah keluar dari "${item.title}".`);
+
+            triggerLocalNotification(
+              'Pendaftaran Dibatalkan',
+              `Tim kamu telah keluar dari turnamen "${item.title}".`
+            );
           },
         },
       ]
     );
   };
 
-  const handleCreateTournament = () => {
+  // Simpan Turnamen (Mode Buat Baru atau Mode Edit)
+  const handleSaveTournament = async () => {
     if (!newTitle.trim() || !newDate.trim()) {
       Alert.alert('Data belum lengkap', 'Nama turnamen dan tanggal wajib diisi.');
       return;
+    }
+
+    if (editingId) {
+      setTournaments((prev) =>
+        prev.map((item) => {
+          if (item.id !== editingId) return item;
+          const updatedMax = Number(newMaxTeams) || item.maxTeams;
+          return {
+            ...item,
+            title: newTitle.trim(),
+            dateLabel: newDate.trim(),
+            prizePool: newPrize.trim() || item.prizePool,
+            entryFee: Number(newFee) || 0,
+            maxTeams: updatedMax,
+            category: newCategory,
+            format: newFormat,
+            status:
+              item.registeredTeams >= updatedMax
+                ? 'Full'
+                : item.status === 'Full'
+                ? 'Open'
+                : item.status,
+          };
+        })
+      );
+      Alert.alert('Perubahan Disimpan', `Turnamen "${newTitle.trim()}" berhasil diperbarui.`);
+      resetFormModal();
+      return;
+    }
+
+    let bannerUrl =
+      'https://media.valorant-api.com/maps/92584fbe-486a-b1b2-9faa-39b0f486b498/splash.png';
+    try {
+      bannerUrl = await getRandomMapBanner();
+    } catch {
+      // Gunakan fallback banner jika offline
     }
 
     const created: TournamentItem = {
@@ -255,19 +419,18 @@ export default function TournamentsScreen() {
       maxTeams: Number(newMaxTeams) || 16,
       registeredTeams: 1,
       status: 'Open',
-      bannerUrl:
-        'https://media.valorant-api.com/maps/92584fbe-486a-b1b2-9faa-39b0f486b498/splash.png',
+      bannerUrl,
     };
 
     setTournaments((prev) => [created, ...prev]);
-    setCreateOpen(false);
-    setNewTitle('');
-    setNewDate('');
-    setNewPrize('');
-    setNewFee('0');
-    setNewMaxTeams('16');
+    resetFormModal();
     setSelectedCategory('Semua');
     setSelectedStatus('All');
+
+    triggerLocalNotification(
+      'Turnamen Baru Dipublikasikan',
+      `"${created.title}" sekarang terbuka untuk pendaftaran!`
+    );
     Alert.alert('Turnamen Dibuat', `"${created.title}" sekarang terbuka untuk pendaftaran.`);
   };
 
@@ -280,7 +443,7 @@ export default function TournamentsScreen() {
           <Text style={styles.backText}>Hub</Text>
         </Pressable>
         <Text style={styles.brandTitle}>FRAGTEMAN</Text>
-        <Pressable style={styles.createBtn} onPress={() => setCreateOpen(true)}>
+        <Pressable style={styles.createBtn} onPress={openCreateTournament}>
           <Ionicons name="add" size={16} color="#FFFFFF" />
           <Text style={styles.createBtnText}>Buat</Text>
         </Pressable>
@@ -368,8 +531,23 @@ export default function TournamentsScreen() {
                           {meta.label}
                         </Text>
                       </View>
-                      <View style={styles.modeTag}>
-                        <Text style={styles.modeTagText}>{item.category.toUpperCase()}</Text>
+
+                      <View style={styles.actionIconsRow}>
+                        <View style={styles.modeTag}>
+                          <Text style={styles.modeTagText}>{item.category.toUpperCase()}</Text>
+                        </View>
+                        <Pressable
+                          style={styles.iconBtn}
+                          onPress={() => openEditTournament(item)}
+                        >
+                          <Ionicons name="pencil" size={13} color="#FFFFFF" />
+                        </Pressable>
+                        <Pressable
+                          style={[styles.iconBtn, styles.deleteIconBtn]}
+                          onPress={() => handleDeleteTournament(item)}
+                        >
+                          <Ionicons name="trash-outline" size={13} color="#F87171" />
+                        </Pressable>
                       </View>
                     </View>
 
@@ -495,17 +673,19 @@ export default function TournamentsScreen() {
         </View>
       </Modal>
 
-      {/* Modal Buat Turnamen Baru */}
+      {/* Modal Buat / Edit Turnamen */}
       <Modal
         visible={createOpen}
         transparent
         animationType="slide"
-        onRequestClose={() => setCreateOpen(false)}
+        onRequestClose={resetFormModal}
       >
         <View style={styles.modalBackdrop}>
           <ScrollView contentContainerStyle={styles.modalScrollWrap}>
             <View style={styles.modalCard}>
-              <Text style={styles.modalTitle}>Buat Turnamen Valorant</Text>
+              <Text style={styles.modalTitle}>
+                {editingId ? 'Edit Turnamen' : 'Buat Turnamen Valorant'}
+              </Text>
 
               <Text style={styles.inputLabel}>Nama Turnamen</Text>
               <TextInput
@@ -582,11 +762,13 @@ export default function TournamentsScreen() {
               </View>
 
               <View style={styles.modalBtnRow}>
-                <Pressable style={styles.cancelBtn} onPress={() => setCreateOpen(false)}>
+                <Pressable style={styles.cancelBtn} onPress={resetFormModal}>
                   <Text style={styles.cancelBtnText}>Batal</Text>
                 </Pressable>
-                <Pressable style={styles.saveBtn} onPress={handleCreateTournament}>
-                  <Text style={styles.saveBtnText}>Publikasikan</Text>
+                <Pressable style={styles.saveBtn} onPress={handleSaveTournament}>
+                  <Text style={styles.saveBtnText}>
+                    {editingId ? 'Simpan Perubahan' : 'Publikasikan'}
+                  </Text>
                 </Pressable>
               </View>
             </View>
@@ -671,6 +853,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  actionIconsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -688,6 +875,14 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   modeTagText: { color: '#D1D5DB', fontSize: 10, fontWeight: '800' },
+  iconBtn: {
+    backgroundColor: '#2A2C35',
+    padding: 5,
+    borderRadius: 6,
+  },
+  deleteIconBtn: {
+    backgroundColor: 'rgba(239,68,68,0.14)',
+  },
   cardTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
   infoList: { gap: 4 },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
