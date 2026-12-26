@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -6,6 +6,7 @@ import {
   SafeAreaView,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
@@ -16,9 +17,11 @@ import { COLORS } from '../constants/styles';
 import {
   cancelSpecificReminder,
   clearAllReminders,
+  getDailyReminderStatus,
   registerForPushNotificationsAsync,
   scheduleFiveSecondNotification,
   sendInstantLocalNotification,
+  setDailyReminderEnabled,
 } from '../lib/notificationService';
 
 export default function NotificationsScreen() {
@@ -26,6 +29,23 @@ export default function NotificationsScreen() {
   const [pushToken, setPushToken] = useState<string>('');
   const [loadingToken, setLoadingToken] = useState<boolean>(false);
   const [lastScheduledId, setLastScheduledId] = useState<string | null>(null);
+  const [dailyEnabled, setDailyEnabled] = useState<boolean>(false);
+
+  // Muat status Pengingat Harian yang tersimpan saat halaman dibuka
+  useEffect(() => {
+    void getDailyReminderStatus().then(setDailyEnabled);
+  }, []);
+
+  const handleToggleDailyReminder = async (value: boolean) => {
+    const result = await setDailyReminderEnabled(value, 9, 25);
+    setDailyEnabled(result);
+    Alert.alert(
+      result ? 'Pengingat Harian Aktif' : 'Pengingat Harian Nonaktif',
+      result
+        ? 'Notifikasi pengingat akan muncul setiap hari pukul 08:00.'
+        : 'Pengingat harian berhasil dimatikan.'
+    );
+  };
 
   const handleGetToken = async () => {
     setLoadingToken(true);
@@ -74,7 +94,28 @@ export default function NotificationsScreen() {
           </View>
         </View>
 
-        {/* SECTION 1: LOCAL & SCHEDULED */}
+        {/* SECTION 1: DAILY REMINDER (PERSISTED) */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>DAILY REMINDER</Text>
+          <View style={styles.switchRow}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={styles.switchTitle}>Pengingat Harian (09:25)</Text>
+              <Text style={styles.desc}>
+                {dailyEnabled
+                  ? 'Aktif — status tersimpan di perangkat'
+                  : 'Nonaktif — geser untuk mengaktifkan'}
+              </Text>
+            </View>
+            <Switch
+              value={dailyEnabled}
+              onValueChange={(value) => void handleToggleDailyReminder(value)}
+              trackColor={{ false: '#3F3F46', true: COLORS.red }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+        </View>
+
+        {/* SECTION 2: LOCAL & SCHEDULED */}
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>LOCAL & SCHEDULED</Text>
 
@@ -119,7 +160,7 @@ export default function NotificationsScreen() {
           </Pressable>
         </View>
 
-        {/* SECTION 2: REMOTE PUSH TOKEN */}
+        {/* SECTION 3: REMOTE PUSH TOKEN */}
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>REMOTE PUSH TOKEN</Text>
           <Text style={styles.desc}>
@@ -183,6 +224,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   sectionTitle: { color: COLORS.text, fontSize: 13, fontWeight: '800', letterSpacing: 1 },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  switchTitle: { color: COLORS.text, fontSize: 14, fontWeight: '700', marginBottom: 2 },
   desc: { color: COLORS.muted, fontSize: 13, lineHeight: 18 },
   primaryBtn: {
     flexDirection: 'row',

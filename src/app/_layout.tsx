@@ -21,9 +21,14 @@ function AppNavigator() {
     const inAuthGroup = firstSegment === '(auth)';
     const inAppGroup = firstSegment === '(app)';
     const isAllowedRoute =
-      firstSegment === 'notifications' ||
       firstSegment === 'detail' ||
-      firstSegment === 'explore';
+      firstSegment === 'explore' ||
+      firstSegment === 'notifications' ||
+      firstSegment === 'edit-profile' ||
+      firstSegment === 'tracker' ||
+      firstSegment === 'tournaments' ||
+      firstSegment === 'match-detail' ||
+      firstSegment === 'tournament-detail';
 
     if (!user && !inAuthGroup) {
       router.replace('/(auth)/login' as never);
