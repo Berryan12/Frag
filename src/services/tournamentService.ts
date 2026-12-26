@@ -3,8 +3,8 @@ import { TournamentItem } from '../types/tournament';
 export const MOCK_TOURNAMENTS: TournamentItem[] = [
   {
     id: 't1',
-    title: 'FragTeman Community Cup #4',
-    organizer: 'FragTeman Esports',
+    title: 'FragApp Community Cup #4',
+    organizer: 'FragApp Esports',
     category: '5v5 Competitive',
     dateLabel: '28 Des 2026 • 19:00 WIB',
     countdownLabel: 'Mulai 3 hari lagi',

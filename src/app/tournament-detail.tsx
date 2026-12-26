@@ -145,7 +145,7 @@ export default function TournamentDetailScreen() {
   const handleShare = async () => {
     try {
       await Share.share({
-        message: `Yuk ikut turnamen ${params.title || 'FragTeman Cup'}! Prize Pool ${params.prizePool || 'Rp1.000.000'}.`,
+        message: `Yuk ikut turnamen ${params.title || 'FragApp Cup'}! Prize Pool ${params.prizePool || 'Rp1.000.000'}.`,
       });
     } catch {
       Alert.alert('Gagal membagikan', 'Tidak dapat membuka menu bagikan.');
@@ -309,7 +309,7 @@ export default function TournamentDetailScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.orgName}>
-                    {params.organizer || 'FragTeman Official Organizer'}
+                    {params.organizer || 'FragApp Official Organizer'}
                   </Text>
                   <View style={styles.verifiedRow}>
                     <Ionicons name="checkmark-circle" size={12} color="#34D399" />

@@ -395,7 +395,7 @@ const BASE_PLAYER: PlayerProfile = {
 };
 
 const EXTRA_ROSTER: { riotId: string; tag: string; teamName?: string; teamTag?: string }[] = [
-  { riotId: 'MuftiKintaro', tag: '8686', teamName: 'FRAGTEMAN', teamTag: 'FRG' },
+  { riotId: 'MuftiKintaro', tag: '8686', teamName: 'FragApp', teamTag: 'FRG' },
   { riotId: 'f0rsakeN', tag: 'PRX', teamName: 'Paper Rex', teamTag: 'PRX' },
   { riotId: 'TenZ', tag: 'SEN', teamName: 'Sentinels', teamTag: 'SEN' },
   { riotId: 'Derke', tag: 'FNC', teamName: 'Fnatic', teamTag: 'FNC' },

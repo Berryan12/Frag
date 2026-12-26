@@ -7,7 +7,7 @@ export interface SavedUserProfile {
   region?: 'APAC' | 'NA' | 'EU';
 }
 
-const getStorageKey = (userId: string) => `@fragteman_profile_${userId}`;
+const getStorageKey = (userId: string) => `@FragApp_profile_${userId}`;
 
 export async function loadUserProfile(userId?: string): Promise<SavedUserProfile | null> {
   if (!userId) return null;

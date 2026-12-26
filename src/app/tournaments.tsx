@@ -27,8 +27,8 @@ import {
   TournamentStatus,
 } from '../types/tournament';
 
-const STORAGE_TOURNAMENTS_KEY = '@fragteman_tournaments_v1';
-const STORAGE_JOINED_KEY = '@fragteman_joined_tournaments_v1';
+const STORAGE_TOURNAMENTS_KEY = '@FragApp_tournaments_v1';
+const STORAGE_JOINED_KEY = '@FragApp_joined_tournaments_v1';
 
 // Agar notifikasi lokal tetap tampil sebagai banner saat aplikasi sedang terbuka (foreground)
 Notifications.setNotificationHandler({
@@ -105,8 +105,8 @@ export default function TournamentsScreen() {
       // notifikasi lokal tetap terkirim!
       if (Platform.OS === 'android') {
         try {
-          await Notifications.setNotificationChannelAsync('fragteman-default', {
-            name: 'FragTeman Turnamen',
+          await Notifications.setNotificationChannelAsync('FragApp-default', {
+            name: 'FragApp Turnamen',
             importance: Notifications.AndroidImportance.MAX,
           });
         } catch (channelErr) {
@@ -409,7 +409,7 @@ export default function TournamentsScreen() {
     const created: TournamentItem = {
       id: `t-${Date.now()}`,
       title: newTitle.trim(),
-      organizer: 'Komunitas FragTeman',
+      organizer: 'Komunitas FragApp',
       category: newCategory,
       dateLabel: newDate.trim(),
       countdownLabel: 'Segera dimulai',
@@ -442,7 +442,7 @@ export default function TournamentsScreen() {
           <Ionicons name="arrow-back" size={18} color="#FFFFFF" />
           <Text style={styles.backText}>Hub</Text>
         </Pressable>
-        <Text style={styles.brandTitle}>FRAGTEMAN</Text>
+        <Text style={styles.brandTitle}>FragApp</Text>
         <Pressable style={styles.createBtn} onPress={openCreateTournament}>
           <Ionicons name="add" size={16} color="#FFFFFF" />
           <Text style={styles.createBtnText}>Buat</Text>

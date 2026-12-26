@@ -283,7 +283,7 @@ export default function EditProfileScreen() {
         {activeMenu === 'Linked Accounts' && (
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>LINKED ACCOUNTS</Text>
-            <Text style={styles.subText}>Hubungkan akun game kamu ke FragTeman.</Text>
+            <Text style={styles.subText}>Hubungkan akun game kamu ke FragApp.</Text>
             <View style={styles.infoRow}>
               <Ionicons name="game-controller-outline" size={20} color="#FF4655" />
               <View style={{ flex: 1 }}>
@@ -379,7 +379,7 @@ export default function EditProfileScreen() {
           <View style={styles.card}>
             <Text style={[styles.sectionTitle, { color: '#F87171' }]}>DELETE ACCOUNT</Text>
             <Text style={styles.subText}>
-              Tindakan ini akan mengeluarkan akunmu dari aplikasi FragTeman.
+              Tindakan ini akan mengeluarkan akunmu dari aplikasi FragApp.
             </Text>
             <Pressable style={styles.deleteBtn} onPress={handleDeleteAccount}>
               <Text style={styles.saveText}>Delete Account</Text>

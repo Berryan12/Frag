@@ -61,7 +61,7 @@ export default function HomeHubScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Top Account Bar */}
       <View style={styles.topBar}>
-        <Text style={styles.brandTitle}>FRAGTEMAN HUB</Text>
+        <Text style={styles.brandTitle}>FragApp HUB</Text>
         <Pressable
           style={styles.accountBtn}
           onPress={() => setAccountMenuOpen(true)}
@@ -80,7 +80,7 @@ export default function HomeHubScreen() {
 
       {/* Hero Section (Adaptasi Tracker Network) */}
       <View style={styles.heroSection}>
-        <Text style={styles.heroBadge}>FRAGTEMAN NETWORK</Text>
+        <Text style={styles.heroBadge}>FragApp NETWORK</Text>
         <Text style={styles.heroTitle}>
           INSIGHT TO <Text style={{ color: '#FF4655' }}>EVOLVE YOUR GAME</Text> AND
           COMPETE.
